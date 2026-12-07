@@ -565,8 +565,19 @@ document.querySelectorAll('[data-dim]').forEach(b=>b.onclick=()=>{dim=1-(+b.data
 $('markDone').onclick=()=>{selected.forEach(i=>done.add(i));draw();saveCurrentProgress()};
 $('clearDone').onclick=()=>{done.clear();draw();saveCurrentProgress()};
 
-// Finder drag-and-drop into the gallery.
+// Finder drag-and-drop: the drop-note box, plus anywhere in the window.
+// While files are dragged over the window a full-screen overlay is shown;
+// dropping anywhere adds the photos (folders are traversed as before).
 const dropZone=$('dropZone');
+const dropOverlay=$('dropOverlay');
+let dragDepth=0;
+function dragHasFiles(e){return Array.from(e.dataTransfer?.types||[]).includes('Files')}
+function hideDropOverlay(){dragDepth=0;dropOverlay.hidden=true}
+async function handleDrop(dataTransfer){
+  const files=await getDroppedFiles(dataTransfer);
+  if(files.length)addPhotos(files);
+  else alert('フォルダーの中身を読み取れませんでした。ブラウザーの「フォルダーを読み込む」ボタンを使ってください。');
+}
 ['dragenter','dragover'].forEach(type=>dropZone.addEventListener(type,e=>{
   e.preventDefault();e.stopPropagation();dropZone.classList.add('dragover');
 }));
@@ -574,13 +585,26 @@ const dropZone=$('dropZone');
   e.preventDefault();e.stopPropagation();dropZone.classList.remove('dragover');
 }));
 dropZone.addEventListener('drop',async e=>{
-  e.preventDefault();e.stopPropagation();dropZone.classList.remove('dragover');
-  const files=await getDroppedFiles(e.dataTransfer);
-  if(files.length)addPhotos(files);
-  else alert('フォルダーの中身を読み取れませんでした。ブラウザーの「フォルダーを読み込む」ボタンを使ってください。');
+  e.preventDefault();e.stopPropagation();dropZone.classList.remove('dragover');hideDropOverlay();
+  handleDrop(e.dataTransfer);
 });
-document.addEventListener('dragover',e=>e.preventDefault());
-document.addEventListener('drop',e=>{if(!dropZone.contains(e.target))e.preventDefault()});
+document.addEventListener('dragenter',e=>{
+  if(!dragHasFiles(e))return;
+  e.preventDefault();dragDepth++;dropOverlay.hidden=false;
+});
+document.addEventListener('dragover',e=>{if(dragHasFiles(e))e.preventDefault()});
+document.addEventListener('dragleave',e=>{
+  if(!dragHasFiles(e))return;
+  if(!e.relatedTarget){hideDropOverlay();return}
+  dragDepth=Math.max(0,dragDepth-1);if(!dragDepth)dropOverlay.hidden=true;
+});
+document.addEventListener('dragend',hideDropOverlay);
+document.addEventListener('drop',e=>{
+  e.preventDefault();
+  const onDropZone=dropZone.contains(e.target);
+  hideDropOverlay();
+  if(!onDropZone)handleDrop(e.dataTransfer);
+});
 
 window.addEventListener('resize',()=>{fitPhotoToStage();draw()});
 if('serviceWorker'in navigator&&location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
