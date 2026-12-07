@@ -152,8 +152,11 @@ async function canDecodeImage(file){
   }
 }
 async function addPhotos(list){
-  await libraryReady;
+  // Copy the FileList into a plain array before any await: on iOS Safari a
+  // live FileList can be invalidated while async work runs (e.g. when the
+  // change handler resets the input), which silently drops every file.
   const all=Array.from(list||[]);
+  await libraryReady;
   if(!all.length)return;
   const seen=new Set(photos.map(p=>p.hash));
   const valid=[];
@@ -523,8 +526,8 @@ async function getDroppedFiles(dataTransfer){
   return files;
 }
 
-$('fileInput').addEventListener('change',e=>{addPhotos(e.target.files);e.target.value=''});
-$('folderInput').addEventListener('change',e=>{addPhotos(e.target.files);e.target.value=''});
+$('fileInput').addEventListener('change',e=>{const files=Array.from(e.target.files||[]);e.target.value='';addPhotos(files)});
+$('folderInput').addEventListener('change',e=>{const files=Array.from(e.target.files||[]);e.target.value='';addPhotos(files)});
 $('randomBtn').onclick=()=>{if(photos.length)openPhoto(Math.floor(Math.random()*photos.length))};
 $('gallerySelectionModeBtn').onclick=()=>{
   gallerySelectionMode=!gallerySelectionMode;
